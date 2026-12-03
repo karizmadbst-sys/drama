@@ -1,0 +1,6 @@
+{
+  "name": "Drama Maghreb",
+  "description": "Premium Moroccan short-drama streaming platform with Darija, Arabic, and French localization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

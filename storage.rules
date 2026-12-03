@@ -1,0 +1,60 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    // Drama posters, cinematic banners, and episode thumbnails
+    match /posters/{dramaId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() &&
+                      request.resource.size < 15 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*');
+    }
+
+    match /banners/{dramaId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() &&
+                      request.resource.size < 20 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*');
+    }
+
+    match /thumbnails/{dramaId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() &&
+                      request.resource.size < 15 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*');
+    }
+
+    // Episode video files (MP4 / HLS segments & manifests)
+    match /videos/{dramaId}/{allVideoPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() &&
+                      request.resource.size < 500 * 1024 * 1024;
+    }
+
+    // Subtitle files (.srt / .vtt)
+    match /subtitles/{dramaId}/{allSubPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() &&
+                      request.resource.size < 5 * 1024 * 1024;
+    }
+
+    // Audio / dubbing tracks
+    match /audio/{dramaId}/{allAudioPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() &&
+                      request.resource.size < 250 * 1024 * 1024;
+    }
+  }
+}

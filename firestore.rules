@@ -1,0 +1,410 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Strict server-minted Firebase Auth custom claim check (never trust client profile flags)
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('accountStatus' in data) || data.accountStatus in ['active', 'suspended']) &&
+             (!('subscriptionTier' in data) || data.subscriptionTier in ['free', 'monthly', 'annual', 'monthly_premium', 'annual_premium']) &&
+             (!('subscriptionStatus' in data) || data.subscriptionStatus in ['none', 'active', 'cancelled', 'expired', 'refunded']) &&
+             (!('subscriptionExpiresAtMs' in data) || (data.subscriptionExpiresAtMs is int && data.subscriptionExpiresAtMs >= 0)) &&
+             (!('subscriptionAutoRenew' in data) || data.subscriptionAutoRenew is bool) &&
+             (!('subscriptionProvider' in data) || data.subscriptionProvider == null || (data.subscriptionProvider is string && data.subscriptionProvider.size() <= 40)) &&
+             (!('subscriptionPlanId' in data) || data.subscriptionPlanId == null || (data.subscriptionPlanId is string && data.subscriptionPlanId.size() <= 80)) &&
+             data.preferredLanguage in ['ary', 'ar', 'fr'] &&
+             data.autoPlayNext is bool &&
+             data.defaultDarijaSubtitles is bool &&
+             data.rewardCoins is int &&
+             data.rewardCoins >= 0 &&
+             data.rewardCoins <= 10000000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidFavorite(data, dramaId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.dramaId is string &&
+             data.dramaId == dramaId &&
+             data.dramaId.size() >= 1 &&
+             data.dramaId.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidWatchProgress(data, dramaId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.dramaId is string &&
+             data.dramaId == dramaId &&
+             data.dramaId.size() >= 1 &&
+             data.dramaId.size() <= 128 &&
+             data.episodeNumber is int &&
+             data.episodeNumber >= 1 &&
+             data.episodeNumber <= 500 &&
+             data.progressFraction is number &&
+             data.progressFraction >= 0.0 &&
+             data.progressFraction <= 1.0 &&
+             (!('positionMs' in data) || (data.positionMs is int && data.positionMs >= 0 && data.positionMs <= 86400000)) &&
+             (!('durationMs' in data) || (data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 86400000)) &&
+             data.remainingLabel is string &&
+             data.remainingLabel.size() >= 1 &&
+             data.remainingLabel.size() <= 32 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidEpisodeProgress(data, episodeId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.dramaId is string &&
+             data.dramaId.size() >= 1 &&
+             data.dramaId.size() <= 128 &&
+             data.episodeNumber is int &&
+             data.episodeNumber >= 1 &&
+             data.episodeNumber <= 500 &&
+             data.progressFraction is number &&
+             data.progressFraction >= 0.0 &&
+             data.progressFraction <= 1.0 &&
+             (!('positionMs' in data) || (data.positionMs is int && data.positionMs >= 0 && data.positionMs <= 86400000)) &&
+             (!('durationMs' in data) || (data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 86400000)) &&
+             data.completed is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidCatalogDrama(data) {
+      return data.titleDarija is string &&
+             data.titleDarija.size() >= 1 &&
+             data.titleDarija.size() <= 160 &&
+             data.titleArabic is string &&
+             data.titleArabic.size() >= 1 &&
+             data.titleArabic.size() <= 160 &&
+             data.titleFrench is string &&
+             data.titleFrench.size() >= 1 &&
+             data.titleFrench.size() <= 160 &&
+             data.category in ['ROMANCE', 'ACTION', 'COMEDY', 'THRILLER', 'HORROR'] &&
+             data.originFormat in ['MOROCCAN_EXCLUSIVE', 'INTERNATIONAL_DUBBED_DARIJA', 'INTERNATIONAL_SUBTITLED_DARIJA'] &&
+             data.publishStatus in ['draft', 'published', 'archived'] &&
+             (!('countryOfOrigin' in data) || (data.countryOfOrigin is string && data.countryOfOrigin.size() <= 80)) &&
+             (!('episodes' in data) || data.episodes is list);
+    }
+
+    function isValidRewardConfig(data) {
+      return data.dailyCheckInRewardCoins is int &&
+             data.dailyCheckInRewardCoins >= 1 &&
+             data.dailyCheckInRewardCoins <= 1000 &&
+             data.defaultUnlockCostCoins is int &&
+             data.defaultUnlockCostCoins >= 1 &&
+             data.defaultUnlockCostCoins <= 10000;
+    }
+
+    function isValidPromoCampaign(data) {
+      return data.titleDarija is string &&
+             data.titleArabic is string &&
+             data.titleFrench is string &&
+             data.bonusCoins is int &&
+             data.bonusCoins >= 1 &&
+             data.bonusCoins <= 10000 &&
+             data.active is bool;
+    }
+
+    function isValidMonetizationConfig(data) {
+      return data.currency == 'MAD' &&
+             data.activePaymentProvider in ['payzone', 'cmi', 'sandbox'] &&
+             data.sandboxModeEnabled is bool &&
+             data.monthlyPriceMad is number &&
+             data.monthlyPriceMad > 0 &&
+             data.monthlyPriceMad <= 10000 &&
+             data.monthlyDurationDays is int &&
+             data.monthlyDurationDays >= 1 &&
+             data.monthlyDurationDays <= 365 &&
+             data.monthlyActive is bool &&
+             data.annualPriceMad is number &&
+             data.annualPriceMad > 0 &&
+             data.annualPriceMad <= 50000 &&
+             data.annualDurationDays is int &&
+             data.annualDurationDays >= 1 &&
+             data.annualDurationDays <= 730 &&
+             data.annualActive is bool &&
+             data.adsEnabled is bool &&
+             data.preRollEnabled is bool &&
+             data.interstitialEnabled is bool &&
+             data.rewardedEnabled is bool &&
+             data.preRollFrequency is int &&
+             data.preRollFrequency >= 1 &&
+             data.interstitialFrequency is int &&
+             data.interstitialFrequency >= 1 &&
+             data.rewardedCoinsAmount is int &&
+             data.rewardedCoinsAmount >= 1 &&
+             data.rewardedCoinsAmount <= 1000;
+    }
+
+    function isValidCoinPackage(data) {
+      return data.titleDarija is string &&
+             data.titleDarija.size() >= 1 &&
+             data.titleArabic is string &&
+             data.titleArabic.size() >= 1 &&
+             data.titleFrench is string &&
+             data.titleFrench.size() >= 1 &&
+             data.coins is int &&
+             data.coins >= 1 &&
+             data.coins <= 1000000 &&
+             (!('bonusCoins' in data) || (data.bonusCoins is int && data.bonusCoins >= 0 && data.bonusCoins <= 1000000)) &&
+             data.priceMad is number &&
+             data.priceMad > 0 &&
+             data.priceMad <= 20000 &&
+             data.active is bool;
+    }
+
+    // --- Collection Rules ---
+
+    // Catalog dramas: guests and signed-in users see ONLY published items; admins can read all and manage.
+    match /dramas/{dramaId} {
+      allow list: if isAdmin() || existing().publishStatus == 'published';
+      allow get: if isValidId(dramaId) && (isAdmin() || existing().publishStatus == 'published');
+      allow create, update: if isAdmin() && isValidId(dramaId) && isValidCatalogDrama(incoming());
+      allow delete: if isAdmin() && isValidId(dramaId);
+    }
+
+    // Global rewards & unlock pricing configuration
+    match /rewardConfig/{configId} {
+      allow get, list: if isSignedIn() && isValidId(configId);
+      allow create, update: if isAdmin() && isValidId(configId) && isValidRewardConfig(incoming());
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // Promotional coin campaigns
+    match /promoCampaigns/{campaignId} {
+      allow list: if isAdmin() || (isSignedIn() && existing().active == true);
+      allow get: if isValidId(campaignId) && (isAdmin() || (isSignedIn() && existing().active == true));
+      allow create, update: if isAdmin() && isValidId(campaignId) && isValidPromoCampaign(incoming());
+      allow delete: if isAdmin() && isValidId(campaignId);
+    }
+
+    // Monetization & Ads configuration (public to signed-in users for display; admin-only writes)
+    match /monetizationConfig/{configId} {
+      allow get, list: if isSignedIn() && isValidId(configId);
+      allow create, update: if isAdmin() && isValidId(configId) && isValidMonetizationConfig(incoming());
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // NX Coins packages (active packages readable by signed-in users; admin-only writes)
+    match /coinPackages/{packageId} {
+      allow list: if isAdmin() || (isSignedIn() && existing().active == true);
+      allow get: if isValidId(packageId) && (isAdmin() || (isSignedIn() && existing().active == true));
+      allow create, update: if isAdmin() && isValidId(packageId) && isValidCoinPackage(incoming());
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    // External payment checkout sessions: owner or admin read-only, strictly server-only writes
+    match /paymentSessions/{sessionId} {
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow get: if isValidId(sessionId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow create, update, delete: if false;
+    }
+
+    // Server-only webhook replay protection cache
+    match /webhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    // Immutable server-side audit log
+    match /adminAuditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // User profiles & private subcollections
+    match /users/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'preferredLanguage',
+                         'autoPlayNext', 'defaultDarijaSubtitles', 'rewardCoins',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'photoUrl',
+                         'preferredLanguage', 'autoPlayNext', 'defaultDarijaSubtitles',
+                         'rewardCoins', 'accountStatus',
+                         'subscriptionTier', 'subscriptionStatus',
+                         'subscriptionExpiresAtMs', 'subscriptionAutoRenew',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().rewardCoins == 0 &&
+                       (!('accountStatus' in incoming()) || incoming().accountStatus == 'active') &&
+                       (!('subscriptionTier' in incoming()) || incoming().subscriptionTier == 'free') &&
+                       (!('subscriptionStatus' in incoming()) || incoming().subscriptionStatus == 'none') &&
+                       (!('subscriptionExpiresAtMs' in incoming()) || incoming().subscriptionExpiresAtMs == 0) &&
+                       (!('subscriptionAutoRenew' in incoming()) || incoming().subscriptionAutoRenew == false) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().rewardCoins == existing().rewardCoins &&
+                       ((!('accountStatus' in incoming()) && !('accountStatus' in existing())) ||
+                        (('accountStatus' in incoming()) && ('accountStatus' in existing()) && incoming().accountStatus == existing().accountStatus)) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'photoUrl',
+                         'preferredLanguage', 'autoPlayNext', 'defaultDarijaSubtitles',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /favorites/{dramaId} {
+        allow list: if isOwner(userId) || isAdmin();
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(dramaId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(dramaId) &&
+                         incoming().keys().hasAll(['userId', 'dramaId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'dramaId', 'createdAt']) &&
+                         isValidFavorite(incoming(), dramaId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(dramaId);
+      }
+
+      match /watchProgress/{dramaId} {
+        allow list: if isOwner(userId) || isAdmin();
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(dramaId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(dramaId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'dramaId', 'episodeNumber',
+                           'progressFraction', 'remainingLabel',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'dramaId', 'episodeNumber',
+                           'progressFraction', 'positionMs', 'durationMs',
+                           'remainingLabel', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWatchProgress(incoming(), dramaId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(dramaId) &&
+                         isValidWatchProgress(incoming(), dramaId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().dramaId == existing().dramaId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'episodeNumber', 'progressFraction', 'positionMs', 'durationMs',
+                           'remainingLabel', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(dramaId);
+      }
+
+      match /episodeProgress/{episodeId} {
+        allow list: if isOwner(userId) || isAdmin();
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(episodeId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(episodeId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'dramaId', 'episodeNumber',
+                           'progressFraction', 'completed',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'dramaId', 'episodeNumber',
+                           'progressFraction', 'positionMs', 'durationMs',
+                           'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidEpisodeProgress(incoming(), episodeId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(episodeId) &&
+                         isValidEpisodeProgress(incoming(), episodeId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().dramaId == existing().dramaId &&
+                         incoming().episodeNumber == existing().episodeNumber &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'progressFraction', 'positionMs', 'durationMs', 'completed', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(episodeId);
+      }
+
+      match /unlockedEpisodes/{episodeId} {
+        allow list: if isOwner(userId) || isAdmin();
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(episodeId);
+        allow create, update, delete: if false;
+      }
+
+      match /rewardTransactions/{transactionId} {
+        allow list: if isOwner(userId) || isAdmin();
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(transactionId);
+        allow create, update, delete: if false;
+      }
+
+      match /subscriptions/{subscriptionId} {
+        allow list: if isOwner(userId) || isAdmin();
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(subscriptionId);
+        allow create, update, delete: if false;
+      }
+
+      match /adRewardClaims/{claimId} {
+        allow list: if isOwner(userId) || isAdmin();
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(claimId);
+        allow create, update, delete: if false;
+      }
+    }
+  }
+}

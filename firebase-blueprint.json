@@ -1,0 +1,352 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, language preferences, playback toggles, moderation status, reward balance, and server-verified subscription state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "description": "Optional user email address" },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL" },
+        "preferredLanguage": { "type": "string", "enum": ["ary", "ar", "fr"], "description": "Active interface language code" },
+        "autoPlayNext": { "type": "boolean", "description": "Auto-play next episode preference" },
+        "defaultDarijaSubtitles": { "type": "boolean", "description": "Default Darija subtitles toggle" },
+        "rewardCoins": { "type": "integer", "description": "Server-managed user NX Coins wallet balance" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"], "description": "Server-managed moderation status" },
+        "subscriptionTier": { "type": "string", "enum": ["free", "monthly_premium", "annual_premium"], "description": "Server-managed membership tier" },
+        "subscriptionStatus": { "type": "string", "enum": ["none", "active", "cancelled", "expired"], "description": "Server-managed subscription status" },
+        "subscriptionExpiresAtMs": { "type": "integer", "description": "Server-managed expiration epoch milliseconds" },
+        "subscriptionAutoRenew": { "type": "boolean", "description": "Server-managed renewal flag" },
+        "subscriptionProvider": { "type": "string", "description": "Payment provider identifier (payzone, cmi, sandbox, admin)" },
+        "subscriptionPlanId": { "type": "string", "description": "Active subscription plan identifier" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when profile was created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when profile was last updated" }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "autoPlayNext", "defaultDarijaSubtitles", "rewardCoins", "createdAt", "updatedAt"]
+    },
+    "FavoriteDrama": {
+      "title": "FavoriteDrama",
+      "description": "User favorite drama bookmark entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "dramaId": { "type": "string", "description": "Bookmarked drama identifier" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when favorited" }
+      },
+      "required": ["userId", "dramaId", "createdAt"]
+    },
+    "WatchProgress": {
+      "title": "WatchProgress",
+      "description": "Per-drama watch history entry and latest episode progress.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "dramaId": { "type": "string", "description": "Drama identifier" },
+        "episodeNumber": { "type": "integer", "description": "Last watched episode number" },
+        "progressFraction": { "type": "number", "description": "Normalized progress between 0.0 and 1.0" },
+        "positionMs": { "type": "integer", "description": "Exact playback position in milliseconds" },
+        "durationMs": { "type": "integer", "description": "Total episode duration in milliseconds" },
+        "remainingLabel": { "type": "string", "description": "Formatted remaining time label" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when history started" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when progress updated" }
+      },
+      "required": ["userId", "dramaId", "episodeNumber", "progressFraction", "remainingLabel", "createdAt", "updatedAt"]
+    },
+    "EpisodeProgress": {
+      "title": "EpisodeProgress",
+      "description": "Granular per-episode playback progress and completion status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "dramaId": { "type": "string", "description": "Parent drama identifier" },
+        "episodeNumber": { "type": "integer", "description": "Episode index (1-based)" },
+        "progressFraction": { "type": "number", "description": "Normalized progress between 0.0 and 1.0" },
+        "positionMs": { "type": "integer", "description": "Exact playback position in milliseconds" },
+        "durationMs": { "type": "integer", "description": "Total episode duration in milliseconds" },
+        "completed": { "type": "boolean", "description": "Whether episode playback finished" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when first opened" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated" }
+      },
+      "required": ["userId", "dramaId", "episodeNumber", "progressFraction", "completed", "createdAt", "updatedAt"]
+    },
+    "UnlockedEpisode": {
+      "title": "UnlockedEpisode",
+      "description": "Server-verified unlocked episode record written exclusively by Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "dramaId": { "type": "string", "description": "Drama identifier" },
+        "episodeNumber": { "type": "integer", "description": "Unlocked episode number" },
+        "unlockMethod": { "type": "string", "enum": ["reward_coins", "promo_grant", "premium_subscription"], "description": "How episode was unlocked" },
+        "coinsSpent": { "type": "integer", "description": "Coins deducted on the server" },
+        "unlockedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of unlock" }
+      },
+      "required": ["userId", "dramaId", "episodeNumber", "unlockMethod", "coinsSpent", "unlockedAt"]
+    },
+    "RewardTransaction": {
+      "title": "RewardTransaction",
+      "description": "Immutable server-written ledger entry for NX Coins rewards, purchases, unlocks, ad rewards, promo redemptions, and refund reversals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "amount": { "type": "integer", "description": "Positive earn or negative spend delta" },
+        "type": { "type": "string", "enum": ["daily_checkin", "episode_unlock", "coin_purchase", "ad_reward", "promo_code", "bonus", "admin_grant", "admin_adjustment", "refund_reversal"] },
+        "reason": { "type": "string", "description": "Human-readable description, sessionId, or episodeId" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "amount", "type", "reason", "createdAt"]
+    },
+    "UserSubscription": {
+      "title": "UserSubscription",
+      "description": "Server-verified subscription history record under users/{uid}/subscriptions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planId": { "type": "string" },
+        "tier": { "type": "string", "enum": ["monthly_premium", "annual_premium"] },
+        "status": { "type": "string", "enum": ["active", "cancelled", "expired", "refunded"] },
+        "provider": { "type": "string" },
+        "paymentSessionId": { "type": "string" },
+        "amountMad": { "type": "number" },
+        "currency": { "type": "string" },
+        "autoRenew": { "type": "boolean" },
+        "startsAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planId", "tier", "status", "provider", "startsAtMs", "expiresAtMs", "createdAt"]
+    },
+    "AdRewardClaim": {
+      "title": "AdRewardClaim",
+      "description": "Server-verified rewarded ad claim record for replay and daily cap enforcement.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "claimNonce": { "type": "string" },
+        "adUnitId": { "type": "string" },
+        "coinsAwarded": { "type": "integer" },
+        "utcDay": { "type": "string" },
+        "verifiedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "claimNonce", "coinsAwarded", "utcDay", "createdAt"]
+    },
+    "CatalogDrama": {
+      "title": "CatalogDrama",
+      "description": "Dynamic short-drama catalog item managed by admins (published items visible to users).",
+      "type": "object",
+      "properties": {
+        "titleDarija": { "type": "string" },
+        "titleArabic": { "type": "string" },
+        "titleFrench": { "type": "string" },
+        "synopsisDarija": { "type": "string" },
+        "synopsisArabic": { "type": "string" },
+        "synopsisFrench": { "type": "string" },
+        "countryOfOrigin": { "type": "string" },
+        "category": { "type": "string", "enum": ["ROMANCE", "ACTION", "COMEDY", "THRILLER", "HORROR"] },
+        "originFormat": { "type": "string", "enum": ["MOROCCAN_EXCLUSIVE", "INTERNATIONAL_DUBBED_DARIJA", "INTERNATIONAL_SUBTITLED_DARIJA"] },
+        "publishStatus": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "releaseYear": { "type": "integer" },
+        "rating": { "type": "number" },
+        "viewsLabel": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "trending": { "type": "boolean" },
+        "trendingRank": { "type": "integer" },
+        "popular": { "type": "boolean" },
+        "posterKey": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "bannerKey": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "episodeCount": { "type": "integer" },
+        "freeEpisodeCount": { "type": "integer" },
+        "episodes": { "type": "array", "description": "Episode objects with seasonNumber, isPublished, isPremiumOnly, streamUrl, storagePath, videoStatus, subtitles, and audioTracks" }
+      },
+      "required": ["titleDarija", "titleArabic", "titleFrench", "category", "originFormat", "publishStatus"]
+    },
+    "RewardConfig": {
+      "title": "RewardConfig",
+      "description": "Admin-managed global coin reward and unlock pricing rules.",
+      "type": "object",
+      "properties": {
+        "dailyCheckInRewardCoins": { "type": "integer" },
+        "defaultUnlockCostCoins": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dailyCheckInRewardCoins", "defaultUnlockCostCoins"]
+    },
+    "PromoCampaign": {
+      "title": "PromoCampaign",
+      "description": "Admin-managed promotional coin campaign.",
+      "type": "object",
+      "properties": {
+        "titleDarija": { "type": "string" },
+        "titleArabic": { "type": "string" },
+        "titleFrench": { "type": "string" },
+        "code": { "type": "string" },
+        "bonusCoins": { "type": "integer" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["titleDarija", "titleArabic", "titleFrench", "bonusCoins", "active"]
+    },
+    "MonetizationConfig": {
+      "title": "MonetizationConfig",
+      "description": "Admin-managed subscription plans (MAD), payment provider routing, and advertising configuration.",
+      "type": "object",
+      "properties": {
+        "currency": { "type": "string" },
+        "activePaymentProvider": { "type": "string", "enum": ["payzone", "cmi", "sandbox"] },
+        "sandboxModeEnabled": { "type": "boolean" },
+        "monthlyPriceMad": { "type": "number" },
+        "monthlyDurationDays": { "type": "integer" },
+        "monthlyActive": { "type": "boolean" },
+        "annualPriceMad": { "type": "number" },
+        "annualDurationDays": { "type": "integer" },
+        "annualActive": { "type": "boolean" },
+        "adsEnabled": { "type": "boolean" },
+        "preRollEnabled": { "type": "boolean" },
+        "interstitialEnabled": { "type": "boolean" },
+        "rewardedEnabled": { "type": "boolean" },
+        "preRollFrequency": { "type": "integer" },
+        "interstitialFrequency": { "type": "integer" },
+        "rewardedCoinsAmount": { "type": "integer" },
+        "rewardedDailyLimit": { "type": "integer" },
+        "rewardedCooldownSeconds": { "type": "integer" },
+        "adMobRewardedUnitId": { "type": "string" },
+        "adMobInterstitialUnitId": { "type": "string" }
+      },
+      "required": ["currency", "monthlyPriceMad", "monthlyDurationDays", "annualPriceMad", "annualDurationDays", "adsEnabled", "rewardedCoinsAmount"]
+    },
+    "CoinPackage": {
+      "title": "CoinPackage",
+      "description": "Admin-configurable NX Coins purchase package priced in MAD.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "titleDarija": { "type": "string" },
+        "titleArabic": { "type": "string" },
+        "titleFrench": { "type": "string" },
+        "coins": { "type": "integer" },
+        "bonusCoins": { "type": "integer" },
+        "priceMad": { "type": "number" },
+        "badge": { "type": "string" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" }
+      },
+      "required": ["id", "titleDarija", "titleArabic", "titleFrench", "coins", "priceMad", "active"]
+    },
+    "PaymentSession": {
+      "title": "PaymentSession",
+      "description": "Server-managed external payment checkout session for Payzone Morocco, CMI, or Sandbox.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "userId": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "provider": { "type": "string", "enum": ["payzone", "cmi", "sandbox"] },
+        "itemType": { "type": "string", "enum": ["coin_package", "subscription"] },
+        "itemId": { "type": "string" },
+        "amountMad": { "type": "number" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "paid", "failed", "refunded", "expired"] },
+        "providerRef": { "type": "string" },
+        "checkoutUrl": { "type": "string" },
+        "isSandbox": { "type": "boolean" },
+        "coinsGranted": { "type": "integer" },
+        "createdAtMs": { "type": "integer" },
+        "updatedAtMs": { "type": "integer" }
+      },
+      "required": ["sessionId", "userId", "provider", "itemType", "itemId", "amountMad", "currency", "status"]
+    },
+    "WebhookEvent": {
+      "title": "WebhookEvent",
+      "description": "Server-only webhook replay protection cache.",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "signatureHash": { "type": "string" },
+        "processedAtMs": { "type": "integer" }
+      },
+      "required": ["provider", "sessionId", "processedAtMs"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable server-written administrative action audit record.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "action": { "type": "string" },
+        "targetId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "action", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, language preference, playback settings, moderation status, NX Coins balance, and server-verified subscription status."
+    },
+    "/users/{userId}/favorites/{dramaId}": {
+      "schema": { "$ref": "#/entities/FavoriteDrama" },
+      "description": "User's favorite dramas."
+    },
+    "/users/{userId}/watchProgress/{dramaId}": {
+      "schema": { "$ref": "#/entities/WatchProgress" },
+      "description": "User's watch history per drama."
+    },
+    "/users/{userId}/episodeProgress/{episodeId}": {
+      "schema": { "$ref": "#/entities/EpisodeProgress" },
+      "description": "User's granular per-episode progress and exact position."
+    },
+    "/users/{userId}/unlockedEpisodes/{episodeId}": {
+      "schema": { "$ref": "#/entities/UnlockedEpisode" },
+      "description": "Server-verified unlocked episodes (read-only for owner client)."
+    },
+    "/users/{userId}/rewardTransactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/RewardTransaction" },
+      "description": "Server-verified NX Coins ledger (read-only for owner client)."
+    },
+    "/users/{userId}/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/UserSubscription" },
+      "description": "Server-verified subscription history (read-only for owner client)."
+    },
+    "/users/{userId}/adRewardClaims/{claimId}": {
+      "schema": { "$ref": "#/entities/AdRewardClaim" },
+      "description": "Server-verified ad reward claims (read-only for owner client)."
+    },
+    "/dramas/{dramaId}": {
+      "schema": { "$ref": "#/entities/CatalogDrama" },
+      "description": "Catalog dramas: published items readable by guests and authenticated users; all items manageable by admin custom-claim accounts."
+    },
+    "/rewardConfig/{configId}": {
+      "schema": { "$ref": "#/entities/RewardConfig" },
+      "description": "Reward rules readable by authenticated users and writable only by admins."
+    },
+    "/promoCampaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/PromoCampaign" },
+      "description": "Promotional campaigns writable only by admins."
+    },
+    "/monetizationConfig/{configId}": {
+      "schema": { "$ref": "#/entities/MonetizationConfig" },
+      "description": "Subscription plans, payment provider mode, and advertising config readable by signed-in users and writable only by admins."
+    },
+    "/coinPackages/{packageId}": {
+      "schema": { "$ref": "#/entities/CoinPackage" },
+      "description": "NX Coins purchase packages; active packages readable by signed-in users and manageable only by admins."
+    },
+    "/paymentSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PaymentSession" },
+      "description": "External checkout sessions readable by session owner or admin; writable exclusively by trusted Cloud Functions."
+    },
+    "/webhookEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/WebhookEvent" },
+      "description": "Server-only payment webhook replay protection log."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Admin-readable, server-only audit log."
+    }
+  }
+}
